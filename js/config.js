@@ -1,0 +1,1 @@
+window.SAKUKU_CONFIG = { GAS_URL: 'https://script.google.com/macros/s/AKfycbzU0aP4AXsXdW1Gd1UcR29gTd2DRijpgUd2m3fVDTsjkB_BwE8dd1G9GSmnwB4zxyel/exec' };

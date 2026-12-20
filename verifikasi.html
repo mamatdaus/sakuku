@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2E7D57">
+  <meta name="robots" content="noindex">
+  <title>Verifikasi Dokumen — SAKUKU</title>
+  <link rel="icon" href="./icons/favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+  <style>
+    :root { --bg: linear-gradient(160deg, #E6F4EC 0%, #D4EEE0 100%); --card: #fff; --text: #1F2D27; --muted: #5F7268; --border: #E3EEE8; --primary: #2E7D57; --ok-bg: #DDF3E7; --ok: #2E7D57; --bad-bg: #FBE3DE; --bad: #A63D2A; --warn-bg: #FDF1D6; --warn: #8A6210; }
+    @media (prefers-color-scheme: dark) { :root { --bg: linear-gradient(160deg, #0F1A15, #13221B); --card: #182720; --text: #E8F1EC; --muted: #9DB2A7; --border: #26392F; --ok-bg: #1D3A2B; --ok: #7FD3A5; --bad-bg: #3A211C; --bad: #F2A08E; --warn-bg: #3A3018; --warn: #F0CF7E; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.55 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; display: grid; place-items: start center; padding: max(20px, env(safe-area-inset-top)) 16px 40px; }
+    .wrap { width: min(560px, 100%); display: grid; gap: 16px; margin-top: 4vh; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 44px; height: 44px; border-radius: 12px; background: var(--primary); display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 20px; box-shadow: 0 8px 24px rgba(31, 45, 39, .08); }
+    h1 { font-size: 20px; margin: 0; } h2 { font-size: 17px; margin: 0 0 6px; }
+    .muted { color: var(--muted); } .small { font-size: 13px; }
+    .status { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 14px; }
+    .status.ok { background: var(--ok-bg); color: var(--ok); } .status.bad { background: var(--bad-bg); color: var(--bad); } .status.warn { background: var(--warn-bg); color: var(--warn); }
+    .status b { display: block; font-size: 17px; }
+    .ico { width: 34px; height: 34px; flex: none; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 16px 0 0; }
+    dt { color: var(--muted); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .ttd { display: grid; gap: 8px; margin-top: 8px; } .ttd > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; }
+    .hash { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; color: var(--muted); }
+    form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    input[type=text] { flex: 1 1 220px; height: 44px; border-radius: 12px; border: 1px solid var(--border); padding: 0 14px; font: inherit; text-transform: uppercase; letter-spacing: 1px; background: var(--card); color: var(--text); }
+    button, .btn { height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--primary); color: #fff; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    .file { display: block; margin-top: 10px; padding: 16px; border: 2px dashed var(--border); border-radius: 14px; text-align: center; cursor: pointer; }
+    .file input { display: none; }
+    .spin { width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: s 1s linear infinite; display: inline-block; vertical-align: middle; }
+    @keyframes s { to { transform: rotate(360deg); } }
+    footer { text-align: center; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="brand"><div class="logo">S</div><div><h1>Verifikasi Dokumen</h1><div class="small muted">SAKUKU · Sistem Administrasi Keuangan dan Kekayaan Keluarga</div></div></div>
+    <section class="card" id="hasil"><div class="muted"><span class="spin"></span> Memeriksa dokumen…</div></section>
+    <section class="card" id="cek" hidden>
+      <h2>Cocokkan berkas PDF</h2>
+      <p class="small muted">Pilih berkas PDF yang Anda terima. Sidik jari (SHA-256) dihitung di perangkat Anda — berkas tidak diunggah ke mana pun.</p>
+      <label class="file"><input type="file" id="pdf" accept="application/pdf,.pdf"><span id="pdfLbl">Pilih berkas PDF…</span></label>
+      <div id="pdfHasil"></div>
+    </section>
+    <section class="card" id="manual" hidden>
+      <h2>Masukkan kode verifikasi</h2>
+      <p class="small muted">Kode 20 karakter tertulis di bawah QR pada dokumen.</p>
+      <form id="kodeForm"><input type="text" id="kodeIn" maxlength="24" placeholder="mis. ABCD EFGH JKLM NPQR STUV" autocomplete="off" aria-label="Kode verifikasi"><button type="submit">Periksa</button></form>
+    </section>
+    <footer>Halaman ini hanya menampilkan data minimum untuk memastikan keaslian. Isi dokumen tidak ditampilkan.</footer>
+  </main>
+  <script src="./js/config.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var CFG = window.SAKUKU_CONFIG || {}, URL_GAS = String(CFG.GAS_URL || '').trim(), $ = function (s) { return document.querySelector(s); };
+    var BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var tgl = function (s) { var p = String(s || '').slice(0, 10).split('-'); return p.length < 3 ? esc(s || '—') : Number(p[2]) + ' ' + BLN[Number(p[1]) - 1] + ' ' + p[0]; };
+    var ikon = { ok: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>',
+      bad: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>' };
+    var q = new URLSearchParams(location.search), kode = (q.get('k') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), slot = q.get('s') || '', hashDok = '';
+    $('#kodeForm').addEventListener('submit', function (e) { e.preventDefault(); var v = $('#kodeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length !== 20) { alertBox('warn', 'Kode harus 20 karakter.'); return; } history.replaceState(null, '', '?k=' + v); kode = v; periksa(); });
+    function alertBox(jenis, html) { $('#hasil').innerHTML = '<div class="status ' + jenis + '">' + (jenis === 'ok' ? ikon.ok : ikon.bad) + '<div>' + html + '</div></div>'; }
+    function periksa() {
+      $('#manual').hidden = true; $('#cek').hidden = true;
+      if (kode.length !== 20) { $('#hasil').innerHTML = '<p class="muted">Pindai QR pada dokumen, atau masukkan kode verifikasinya.</p>'; $('#manual').hidden = false; return; }
+      if (!/^https:\/\/script\.google\.com\//.test(URL_GAS)) { alertBox('warn', '<b>Server verifikasi belum diatur</b><span class="small">Administrator perlu mengisi js/config.js.</span>'); return; }
+      $('#hasil').innerHTML = '<div class="muted"><span class="spin"></span> Memeriksa dokumen…</div>';
+      fetch(URL_GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'de.verifikasi', payload: { kode: kode, s: slot } }) })
+        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          if (!r.success) { alertBox('bad', '<b>Verifikasi gagal</b><span class="small">' + esc(r.message) + '</span>'); $('#manual').hidden = false; return; }
+          var d = r.data;
+          if (!d.status) { alertBox('bad', '<b>Dokumen tidak terdaftar</b><span class="small">' + esc(d.pesan || 'Kode ini tidak dikenal. Dokumen mungkin palsu atau salah ketik.') + '</span>'); $('#manual').hidden = false; return; }
+          hashDok = d.hash || '';
+          var kepala = d.valid ? '<b>Dokumen ASLI dan berlaku</b><span class="small">Terdaftar di SAKUKU ' + esc(d.penerbit) + '.</span>' : '<b>Dokumen DITARIK</b><span class="small">' + esc(d.pesan || 'Dokumen ini tidak berlaku lagi.') + '</span>';
+          $('#hasil').innerHTML = '<div class="status ' + (d.valid ? 'ok' : 'bad') + '">' + (d.valid ? ikon.ok : ikon.bad) + '<div>' + kepala + '</div></div>' +
+            '<dl><dt>Judul</dt><dd>' + esc(d.judul) + '</dd><dt>Jenis</dt><dd>' + esc(d.jenis || '—') + '</dd><dt>Nomor</dt><dd>' + esc(d.nomor) + '</dd><dt>Tanggal</dt><dd>' + tgl(d.tanggal) + '</dd><dt>Penerbit</dt><dd>' + esc(d.penerbit) + '</dd></dl>' +
+            (d.penandatangan && d.penandatangan.length ? '<h2 style="margin-top:18px">Penanda tangan</h2><div class="ttd">' + d.penandatangan.map(function (s) { return '<div><b>' + esc(s.nama) + '</b> — ' + esc(s.jabatan) + (s.waktu ? '<div class="small muted">' + esc(s.metode) + ' · ' + tgl(s.waktu) + '</div>' : '') + (String(d.slotDipindai) === String(s.slot) ? '<div class="small" style="color:var(--ok)">QR penanda tangan ini yang Anda pindai</div>' : '') + '</div>'; }).join('') + '</div>' : '') +
+            '<p class="hash" style="margin-top:14px">SHA-256: ' + esc(d.hash || '—') + '</p>';
+          if (hashDok && window.crypto && crypto.subtle) $('#cek').hidden = false;
+        })
+        .catch(function () { alertBox('warn', '<b>Tidak dapat menghubungi server</b><span class="small">Periksa koneksi internet lalu muat ulang halaman.</span>'); });
+    }
+    $('#pdf').addEventListener('change', function () {
+      var f = this.files[0]; if (!f) return;
+      $('#pdfLbl').textContent = f.name;
+      $('#pdfHasil').innerHTML = '<p class="muted small"><span class="spin"></span> Menghitung sidik jari…</p>';
+      f.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (h) {
+        var hex = Array.from(new Uint8Array(h)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+        $('#pdfHasil').innerHTML = hex === hashDok
+          ? '<div class="status ok" style="margin-top:12px">' + ikon.ok + '<div><b>Berkas identik</b><span class="small">PDF ini sama persis dengan dokumen yang diterbitkan.</span></div></div>'
+          : '<div class="status bad" style="margin-top:12px">' + ikon.bad + '<div><b>Berkas berbeda</b><span class="small">PDF ini tidak sama dengan yang diterbitkan (mungkin diubah, dicetak ulang, atau dokumen lain).</span><div class="hash">' + hex + '</div></div></div>';
+      });
+    });
+    periksa();
+  })();
+  </script>
+</body>
+</html>
