@@ -1,4 +1,4 @@
-/* SAKUKU v2.0.1 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
+/* SAKUKU v2.0.2 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
 'use strict';
 /* ==========================================================================
  * SAKUKU v2 — Frontend SPA statis (GitHub Pages / PWA) untuk backend REST Apps Script.
@@ -57,7 +57,7 @@ const attrP = p => esc(JSON.stringify(p || {}));
 
 /* ---------- State aplikasi (di memori) ---------- */
 const S = {
-  token: null, user: null, users: [], settings: {}, data: {}, versions: {}, agregat: null, today: '', periode: '',
+  token: null, user: null, users: [], settings: {}, data: {}, versions: {}, agregat: null, selisih: {}, today: '', periode: '',
   page: 'dashboard', params: {}, hist: [], ui: { t: {}, tab: {}, open: {} }, pending: 0, lhkpnOk: false, lhkpn: null,
   booted: false, deviceId: '', chat: []
 };
@@ -189,7 +189,7 @@ async function sync() {
 function applyBoot(r) {
   Object.keys(r.data || {}).forEach(k => { S.data[k] = r.data[k]; });
   S.versions = r.versions; S.users = r.users; S.user = Object.assign({}, S.user || {}, r.user);
-  S.settings = r.settings; S.today = r.today; S.agregat = r.agregat || null;
+  S.settings = r.settings; S.today = r.today; S.agregat = r.agregat || null; S.selisih = hitungSelisih(r.saldo);
   if (r.lhkpnOk) S.lhkpnOk = true;
   if (r.version) S.version = r.version;
   if (!S.periode) S.periode = S.today.slice(0, 7);
@@ -200,7 +200,7 @@ const cacheKey = uid => 'sakuku_data_' + uid;
 const saveCacheSoon = debounce(() => {
   if (!S.user || !S.token) return;
   try {
-    sessionStorage.setItem(cacheKey(S.user.ID), JSON.stringify({ at: Date.now(), data: S.data, versions: S.versions, users: S.users, settings: S.settings, agregat: S.agregat, today: S.today, user: S.user, page: S.page, params: S.params, periode: S.periode }));
+    sessionStorage.setItem(cacheKey(S.user.ID), JSON.stringify({ at: Date.now(), data: S.data, versions: S.versions, users: S.users, settings: S.settings, agregat: S.agregat, selisih: S.selisih, today: S.today, user: S.user, page: S.page, params: S.params, periode: S.periode }));
     sessionStorage.setItem('sakuku_sesi', JSON.stringify({ token: S.token, uid: S.user.ID }));
   } catch (e) { /* kuota sessionStorage penuh: cache dilewati */ }
 }, 1200);
@@ -888,7 +888,19 @@ const pengeluaranOf = per => D('Pengeluaran').filter(r => !isAdj(r) && ymOf(r.Ta
 const inOf = per => sumBy(pemasukanOf(per), 'Nominal');
 const outOf = per => sumBy(pengeluaranOf(per), 'Nominal');
 
+/** Saldo per rekening. Untuk Istri/Anak ditambah S.selisih: bagian saldo dari transaksi yang tidak boleh mereka lihat. */
 function saldoMap() {
+  const m = saldoLokal();
+  Object.keys(S.selisih || {}).forEach(id => { if (m[id] !== undefined) m[id] += S.selisih[id]; });
+  return m;
+}
+/** Selisih saldo server dengan hitungan data lokal; dipanggil setelah data server diterapkan. */
+function hitungSelisih(saldo) {
+  const m = saldoLokal(), o = {};
+  Object.keys(saldo || {}).forEach(id => { if (m[id] !== undefined && N(saldo[id]) !== m[id]) o[id] = N(saldo[id]) - m[id]; });
+  return o;
+}
+function saldoLokal() {
   const m = {};
   D('Rekening').forEach(r => { m[r.ID] = N(r.Saldo_Awal); });
   const add = (id, v) => { if (m[id] !== undefined) m[id] += v; };
@@ -1211,7 +1223,7 @@ async function enterApp(bootData) {
   if (bootData) { S.data = {}; S.versions = {}; applyBoot(bootData); S.periode = S.today.slice(0, 7); lastSync = Date.now(); startApp(); return; }
   const c = loadCache(S.user.ID);
   if (c) {
-    S.data = c.data; S.versions = c.versions; S.users = c.users; S.settings = c.settings; S.agregat = c.agregat; S.today = c.today;
+    S.data = c.data; S.versions = c.versions; S.users = c.users; S.settings = c.settings; S.agregat = c.agregat; S.selisih = c.selisih || {}; S.today = c.today;
     S.user = Object.assign({}, c.user, S.user);
     S.periode = (S.today || localISO(new Date())).slice(0, 7);
     startApp();
@@ -1233,7 +1245,7 @@ function lanjutkanSesi() {
   const c = loadCache(ses.uid);
   if (!c || !c.user) return false;
   S.token = ses.token; S.user = c.user;
-  S.data = c.data; S.versions = c.versions; S.users = c.users; S.settings = c.settings; S.agregat = c.agregat; S.today = c.today;
+  S.data = c.data; S.versions = c.versions; S.users = c.users; S.settings = c.settings; S.agregat = c.agregat; S.selisih = c.selisih || {}; S.today = c.today;
   S.periode = c.periode || (S.today || localISO(new Date())).slice(0, 7);
   S.page = c.page || 'dashboard'; S.params = c.params || {};
   startApp();
