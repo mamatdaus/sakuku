@@ -1,4 +1,4 @@
-/* SAKUKU v2.0.2 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
+/* SAKUKU v2.0.3 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
 'use strict';
 /* ==========================================================================
  * SAKUKU v2 — Frontend SPA statis (GitHub Pages / PWA) untuk backend REST Apps Script.
@@ -253,11 +253,18 @@ async function saveRec(sheet, rec, o = {}) {
     return null;
   }
 }
+/** Pengeluaran cicilan dihapus: sisa utang kembali (sama dengan batalCicilan_ di server). */
+function batalCicilan(pglId) {
+  const b = D('Pembayaran_Utang').find(r => r.Pengeluaran_ID === pglId); if (!b) return;
+  removeLocal('Pembayaran_Utang', b.ID);
+  const u = D('Utang').find(r => r.ID === b.Referensi_ID);
+  if (u) upsertLocal('Utang', { ID: u.ID, Sisa: N(u.Sisa) + N(b.Nominal), Status: 'Aktif' });
+}
 async function removeRec(sheet, id, o = {}) {
   const ok = o.skipConfirm || await confirmBox({ title: o.title || 'Hapus data ini?', text: o.text || 'Data yang dihapus tercatat di riwayat perubahan dan tidak dapat dikembalikan dari aplikasi.', ok: 'Hapus', danger: true });
   if (!ok) return null;
   const s0 = snap();
-  removeLocal(sheet, id); rerender();
+  removeLocal(sheet, id); if (sheet === 'Pengeluaran') batalCicilan(id); rerender();
   toast('Data dihapus', 'ok');
   try { const r = await server('remove', { sheet: sheet, id: id, alasan: o.alasan || '' }); scheduleSync(800); if (o.done) o.done(); return r; }
   catch (e) {
@@ -910,6 +917,7 @@ function saldoLokal() {
   D('Piutang').forEach(r => add(r.Rekening, -N(r.Nominal)));
   D('Pembayaran_Utang').forEach(r => { if (r.Tipe === 'Piutang') add(r.Rekening, N(r.Nominal)); });
   D('Investasi_Transaksi').forEach(r => { if (r.Jenis === 'Beli') add(r.Rekening, -N(r.Nominal)); else if (r.Jenis === 'Jual') add(r.Rekening, N(r.Nominal)); });
+  D('Aset_Riwayat').forEach(r => { if (r.Jenis === 'Pelepasan') add(r.Rekening, N(r.Nilai_Baru)); });
   return m;
 }
 function networth() {
@@ -1665,7 +1673,7 @@ function pengeluaranFields(rec) {
 function formPengeluaran(rec, preset) {
   const editable = !rec || isS() || rec.Dibuat_Oleh === S.user.ID;
   openForm({ title: rec ? 'Ubah Pengeluaran' : (isA() ? 'Catat Jajan' : 'Catat Pengeluaran'), sub: rec ? esc(rec.ID) : '', rec: rec || preset, fields: pengeluaranFields(rec),
-    del: rec && editable ? () => removeRec('Pengeluaran', rec.ID) : null,
+    del: rec && editable ? () => removeRec('Pengeluaran', rec.ID, D('Pembayaran_Utang').some(b => b.Pengeluaran_ID === rec.ID) ? { text: 'Ini pembayaran utang. Jika dihapus, catatan pembayarannya ikut terhapus dan sisa utang bertambah kembali.' } : {}) : null,
     onSubmit: (v, file) => {
       if (!editable) { toast('Anda tidak dapat mengubah data ini.', 'err'); return false; }
       if (isA()) { v.Anggota = S.user.ID; v.Sumber_Dana = 'Uang Jajan'; v.Metode = 'Tunai'; }
@@ -2227,7 +2235,7 @@ view('aset-form', {
       <div class="c-4 stack">
         ${k ? `<div class="card"><div class="card-h"><h2>Kelengkapan Data</h2></div><div class="row">${ring(k.pct, { size: 80 })}<div class="col"><b>${k.pct}% lengkap</b><span class="small muted">${k.missing.length ? k.missing.length + ' item perlu dilengkapi' : 'Siap untuk LHKPN'}</span></div></div>${k.missing.length ? `<ul class="small mt-16" style="padding-left:18px;margin:16px 0 0;display:flex;flex-direction:column;gap:4px">${k.missing.map(m => `<li class="neg">${esc(m)}</li>`).join('')}</ul>` : ''}</div>` : `<div class="callout t-info">${ic('info')}<span class="small">${isI() ? 'Aset baru akan berstatus <b>Menunggu</b> sampai disetujui Suami.' : 'Setelah disimpan, Anda dapat mengunggah bukti kepemilikan dan mencatat riwayat nilai.'}</span></div>`}
         ${a ? `<div class="card"><div class="card-h"><h2>Bukti Kepemilikan</h2>${canEdit ? `<button class="btn btn-secondary btn-sm" data-act="docUpload" data-ref="${a.ID}">${ic('upload', 'sm')}Unggah</button>` : ''}</div>${docs.length ? `<div class="stack sm">${docs.map(d => `<div class="file-chip" style="margin:0"><span class="icon-tile sm">${ic(/pdf/.test(d.Mime) ? 'file-text' : 'image', 'sm')}</span><div class="grow col"><span class="small semi trunc">${esc(d.Nama_File)}</span><span class="xs muted">${esc(d.Jenis)} · ${esc(d.Tahun)}</span></div><button class="btn-icon" data-act="preview" data-f="${esc(d.File_ID)}" data-t="${esc(d.Nama_File)}" aria-label="Pratinjau">${ic('eye', 'sm')}</button></div>`).join('')}</div>` : '<p class="small muted">Belum ada dokumen (sertifikat, BPKB, STNK, kuitansi).</p>'}</div>
-        <div class="card"><div class="card-h"><h2>Riwayat Aset</h2></div>${rw.length ? `<div class="timeline">${rw.map(r => `<div class="tl-item"><div class="row between"><b class="small">${esc(r.Jenis)}</b><span class="xs muted">${tgl(r.Tanggal)}</span></div><div class="small muted">${r.Jenis === 'Perubahan Kepemilikan' ? esc(uName(r.Nilai_Lama)) + ' → ' + esc(uName(r.Nilai_Baru)) : (r.Nilai_Lama !== '' && r.Nilai_Lama !== undefined && r.Nilai_Lama !== null && r.Jenis !== 'Perolehan' ? rp(r.Nilai_Lama) + ' → ' : '') + rp(r.Nilai_Baru)}</div>${r.Keterangan ? `<div class="xs muted">${esc(r.Keterangan)}</div>` : ''}</div>`).join('')}</div>` : '<p class="small muted">Belum ada riwayat.</p>'}</div>` : ''}
+        <div class="card"><div class="card-h"><h2>Riwayat Aset</h2></div>${rw.length ? `<div class="timeline">${rw.map(r => `<div class="tl-item"><div class="row between"><b class="small">${esc(r.Jenis)}</b><span class="xs muted">${tgl(r.Tanggal)}</span></div><div class="small muted">${r.Jenis === 'Perubahan Kepemilikan' ? esc(uName(r.Nilai_Lama)) + ' → ' + esc(uName(r.Nilai_Baru)) : (r.Nilai_Lama !== '' && r.Nilai_Lama !== undefined && r.Nilai_Lama !== null && r.Jenis !== 'Perolehan' ? rp(r.Nilai_Lama) + ' → ' : '') + rp(r.Nilai_Baru) + (r.Rekening ? ' · masuk ke ' + esc(rekName(r.Rekening)) : '')}</div>${r.Keterangan ? `<div class="xs muted">${esc(r.Keterangan)}</div>` : ''}</div>`).join('')}</div>` : '<p class="small muted">Belum ada riwayat.</p>'}</div>` : ''}
       </div></div>
       <div class="card tight" style="position:sticky;bottom:12px;z-index:5;margin-top:24px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
         ${a && canEdit && (isS() || a.Status === 'Menunggu') ? `<button class="btn btn-soft-danger" data-act="asetDel" data-id="${a.ID}" style="margin-right:auto">${ic('trash2', 'sm')}Hapus</button>` : ''}
@@ -2259,16 +2267,17 @@ ACT.asetSave = el => {
   saveRec('Aset', v, { msg: isI() ? 'Aset diajukan ke Suami' : (id ? 'Aset diperbarui' : 'Aset tersimpan · buka detail untuk unggah bukti'), local: l => { if (!id) l.Status = isI() ? 'Menunggu' : 'Aktif'; } });
   back();
 };
-ACT.asetDel = el => removeRec('Aset', el.dataset.id, { text: 'Aset beserta riwayat nilainya akan dihapus. Dokumen bukti tetap tersimpan di Dokumen Digital.', done: () => go('aset', {}, { noHist: true }) });
+ACT.asetDel = el => removeRec('Aset', el.dataset.id, { text: 'Aset beserta riwayat nilainya akan dihapus. ' + (D('Aset_Riwayat').some(r => r.Aset_ID === el.dataset.id && r.Jenis === 'Pelepasan' && r.Rekening) ? 'Uang hasil pelepasannya juga dikeluarkan dari saldo rekening. ' : '') + 'Dokumen bukti tetap tersimpan di Dokumen Digital.', done: () => go('aset', {}, { noHist: true }) });
 ACT.asetRw = el => {
   const a = D('Aset').find(x => x.ID === el.dataset.id);
   openForm({ title: 'Catat Riwayat Aset', sub: esc(a.Nama), rec: { jenis: 'Revaluasi', tanggal: today() },
     fields: [{ k: 'jenis', l: 'Jenis', t: 'seg', req: true, opts: ['Revaluasi', 'Pelepasan', 'Perubahan Kepemilikan'] }, { k: 'tanggal', l: 'Tanggal', t: 'date', req: true, col: 6 },
-      { k: 'nilaiBaru', l: 'Nilai baru / nilai pelepasan', t: 'money', col: 6, req: true, show: v => v.jenis !== 'Perubahan Kepemilikan' }, { k: 'atasNama', l: 'Pemilik baru', t: 'select', col: 6, req: true, opts: () => memberOptions(false), show: v => v.jenis === 'Perubahan Kepemilikan' },
+      { k: 'nilaiBaru', l: 'Nilai baru / nilai pelepasan', t: 'money', col: 6, req: true, allowZero: true, show: v => v.jenis !== 'Perubahan Kepemilikan', valid: (x, v) => v.jenis === 'Revaluasi' && N(x) <= 0 ? 'Harus lebih dari 0.' : '' }, { k: 'atasNama', l: 'Pemilik baru', t: 'select', col: 6, req: true, opts: () => memberOptions(false), show: v => v.jenis === 'Perubahan Kepemilikan' },
+      { k: 'rekening', l: 'Uang masuk ke rekening', t: 'select', req: true, opts: () => rekOptions(), show: v => v.jenis === 'Pelepasan' && N(v.nilaiBaru) > 0 },
       { k: 'keterangan', l: 'Keterangan', t: 'textarea', rows: 2 }],
-    intro: `<p class="small muted mb-16">Nilai saat ini ${rp(a.Nilai_Estimasi)}. Pelepasan menandai aset sebagai “Dilepas” dan otomatis masuk Jurnal Keuangan.</p>`,
+    intro: `<p class="small muted mb-16">Nilai saat ini ${rp(a.Nilai_Estimasi)}. Pelepasan menandai aset sebagai “Dilepas” dan nilainya menambah saldo rekening yang dipilih. Isi 0 bila dihibahkan atau hilang.</p>`,
     onSubmit: v => act('asetRiwayat', Object.assign({ asetId: a.ID }, v), { msg: 'Riwayat aset tercatat',
-      apply: () => { const patch = { ID: a.ID }; if (v.jenis === 'Revaluasi') patch.Nilai_Estimasi = v.nilaiBaru; if (v.jenis === 'Pelepasan') patch.Status = 'Dilepas'; if (v.jenis === 'Perubahan Kepemilikan') patch.Atas_Nama = v.atasNama; upsertLocal('Aset', patch); upsertLocal('Aset_Riwayat', { ID: tmpId(), Aset_ID: a.ID, Tanggal: v.tanggal, Jenis: v.jenis, Nilai_Lama: v.jenis === 'Perubahan Kepemilikan' ? a.Atas_Nama : a.Nilai_Estimasi, Nilai_Baru: v.nilaiBaru || v.atasNama, Keterangan: v.keterangan }); } }) });
+      apply: () => { const patch = { ID: a.ID }; if (v.jenis === 'Revaluasi') patch.Nilai_Estimasi = v.nilaiBaru; if (v.jenis === 'Pelepasan') patch.Status = 'Dilepas'; if (v.jenis === 'Perubahan Kepemilikan') patch.Atas_Nama = v.atasNama; upsertLocal('Aset', patch); upsertLocal('Aset_Riwayat', { ID: tmpId(), Aset_ID: a.ID, Tanggal: v.tanggal, Jenis: v.jenis, Nilai_Lama: v.jenis === 'Perubahan Kepemilikan' ? a.Atas_Nama : a.Nilai_Estimasi, Nilai_Baru: v.jenis === 'Perubahan Kepemilikan' ? v.atasNama : v.nilaiBaru, Rekening: v.jenis === 'Pelepasan' && N(v.nilaiBaru) > 0 ? v.rekening : '', Keterangan: v.keterangan }); } }) });
 };
 
 /* ---------- Utang & Piutang ---------- */
