@@ -1,4 +1,4 @@
-/* SAKUKU v2.0.3 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
+/* SAKUKU v2.1.0 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
 'use strict';
 /* ==========================================================================
  * SAKUKU v2 — Frontend SPA statis (GitHub Pages / PWA) untuk backend REST Apps Script.
@@ -927,7 +927,7 @@ function networth() {
   const aset = sumBy(D('Aset').filter(r => r.Status === 'Aktif'), 'Nilai_Estimasi');
   const utang = sumBy(D('Utang').filter(r => r.Status !== 'Lunas'), 'Sisa');
   const piutang = sumBy(D('Piutang').filter(r => r.Status !== 'Lunas'), 'Sisa');
-  const tabungan = sumBy(D('Setoran_Tujuan'), 'Nominal');
+  const tujuan = new Set(D('Tujuan_Keuangan').map(t => t.ID)), tabungan = sumBy(D('Setoran_Tujuan').filter(s => tujuan.has(s.Tujuan_ID)), 'Nominal');
   return { kas, investasi, aset, utang, piutang, tabungan, harta: kas + investasi + aset + piutang, net: kas + investasi + aset + piutang - utang };
 }
 function anggaranRows(per) {
@@ -1109,9 +1109,9 @@ const pendingApprovals = () => D('Persetujuan').filter(p => p.Status === 'Menung
  * AUTENTIKASI, BOOTSTRAP & CHROME APLIKASI
  * ========================================================================== */
 const NAV = [
-  { g: 'Menu Utama', items: [['dashboard', 'Dashboard', 'layout-dashboard'], ['pemasukan', 'Manajemen Pemasukan', 'trending-up'], ['pengeluaran', 'Manajemen Pengeluaran', 'trending-down'], ['nafkah', 'Manajemen Nafkah Istri', 'hand-heart'], ['anggaran', 'Anggaran Keluarga', 'chart-pie'], ['rekening', 'Rekening & Dompet', 'wallet'], ['tabungan', 'Tabungan & Tujuan', 'piggy-bank'], ['investasi', 'Investasi', 'chart-line'], ['aset', 'Aset & Kekayaan', 'landmark'], ['utang', 'Utang & Piutang', 'receipt'], ['jajan', 'Uang Jajan Anak', 'smile']] },
-  { g: 'Analisis & Perencanaan', items: [['networth', 'Net Worth Tracker', 'chart-column'], ['skor', 'Skor Kesehatan Keuangan', 'shield-check'], ['simulasi', 'Simulasi Masa Depan', 'activity'], ['ai', 'Asisten AI', 'bot'], ['jurnal', 'Jurnal Keuangan Keluarga', 'book-open'], ['zakat', 'Kalkulator Zakat', 'calculator']] },
-  { g: 'Administrasi & Pelaporan', items: [['dokresmi', 'Dokumen Resmi', 'stamp'], ['kontak', 'Kontak & Pesan', 'contact'], ['aplikasi', 'Aplikasi Lain', 'layout-grid'], ['lhkpn', 'Persiapan LHKPN', 'file-text'], ['laporan', 'Laporan Keuangan', 'chart-bar'], ['kalender', 'Kalender & Pengingat', 'calendar'], ['dokumen', 'Dokumen Digital Keluarga', 'folder-open'], ['persetujuan', 'Persetujuan & Audit', 'clipboard-check'], ['pengguna', 'Manajemen Pengguna', 'users'], ['lokasi', 'Lokasi Keluarga', 'map-pin'], ['pengaturan', 'Pengaturan & Keamanan', 'settings']] }
+  { g: 'Menu Utama', icon: 'layout-dashboard', items: [['dashboard', 'Dashboard', 'layout-dashboard'], ['pemasukan', 'Manajemen Pemasukan', 'trending-up'], ['pengeluaran', 'Manajemen Pengeluaran', 'trending-down'], ['nafkah', 'Manajemen Nafkah Istri', 'hand-heart'], ['anggaran', 'Anggaran Keluarga', 'chart-pie'], ['rekening', 'Rekening & Dompet', 'wallet'], ['tabungan', 'Tabungan & Tujuan', 'piggy-bank'], ['investasi', 'Investasi', 'chart-line'], ['aset', 'Aset & Kekayaan', 'landmark'], ['utang', 'Utang & Piutang', 'receipt'], ['jajan', 'Uang Jajan Anak', 'smile']] },
+  { g: 'Analisis & Perencanaan', icon: 'chart-column', items: [['networth', 'Net Worth Tracker', 'chart-column'], ['skor', 'Skor Kesehatan Keuangan', 'shield-check'], ['simulasi', 'Simulasi Masa Depan', 'activity'], ['ai', 'Asisten AI', 'bot'], ['jurnal', 'Jurnal Keuangan Keluarga', 'book-open'], ['zakat', 'Kalkulator Zakat', 'calculator']] },
+  { g: 'Administrasi & Pelaporan', icon: 'folder-open', items: [['dokresmi', 'Dokumen Resmi', 'stamp'], ['kontak', 'Kontak & Pesan', 'contact'], ['aplikasi', 'Aplikasi Lain', 'layout-grid'], ['lhkpn', 'Persiapan LHKPN', 'file-text'], ['laporan', 'Laporan Keuangan', 'chart-bar'], ['kalender', 'Kalender & Pengingat', 'calendar'], ['dokumen', 'Dokumen Digital Keluarga', 'folder-open'], ['persetujuan', 'Persetujuan & Audit', 'clipboard-check'], ['pengguna', 'Manajemen Pengguna', 'users'], ['lokasi', 'Lokasi Keluarga', 'map-pin'], ['pengaturan', 'Pengaturan & Keamanan', 'settings']] }
 ];
 const KID_LABEL = { dashboard: 'Beranda', pengeluaran: 'Riwayat Jajan', tabungan: 'Tabunganku', kalender: 'Pengingatku', pengaturan: 'Akun Saya' };
 const navLabel = id => (isA() && KID_LABEL[id]) || (isI() && id === 'nafkah' ? 'Nafkah & Laporan Bersama' : null) || (NAV.flatMap(g => g.items).find(i => i[0] === id) || [])[1] || '';
@@ -1310,13 +1310,19 @@ function resetIdle() {
 function chrome() {
   const pend = pendingApprovals();
   let gi = 0;
-  $('#nav').innerHTML = NAV.map(g => {
+  $('#nav').innerHTML = NAV.map((g, n) => {
     const items = g.items.filter(i => canSee(i[0]));
     if (!items.length) return '';
-    return `<div class="nav-g">${esc(isA() ? (gi++ ? 'Lainnya' : 'Menu') : g.g)}</div>` + items.map(([id, , icn]) => {
+    let jml = 0, aktif = false;
+    const isi = items.map(([id, , icn]) => {
       const badge = id === 'persetujuan' && pend ? pend : id === 'nafkah' && isI() && nafkahOf(today().slice(0, 7)) && nafkahOf(today().slice(0, 7)).Status !== 'Diterima' ? '!' : '';
+      if (badge) jml += N(badge) || 1;
+      if (S.page === id || (S.page === 'aset-form' && id === 'aset')) aktif = true;
       return `<a href="javascript:void(0)" data-go="${id}" class="${S.page === id || (S.page === 'aset-form' && id === 'aset') ? 'active' : ''}" ${S.page === id ? 'aria-current="page"' : ''}>${ic(icn)}<span class="trunc">${esc(navLabel(id))}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
     }).join('');
+    if (isA()) return `<div class="nav-g">${gi++ ? 'Lainnya' : 'Menu'}</div>` + isi;   // menu anak pendek: selalu terbuka
+    const buka = S.ui.navBuka === n;
+    return `<div class="nav-sec ${buka ? 'open' : ''} ${aktif ? 'here' : ''}"><button type="button" class="nav-h" data-act="navGrup" data-n="${n}" aria-expanded="${buka}" aria-controls="navSec${n}">${ic(g.icon)}<span class="grow">${esc(g.g)}</span>${jml ? `<span class="badge" aria-label="${jml} perlu ditindaklanjuti">${jml}</span>` : ''}${ic('chevron-down', 'sm chev')}</button><div class="nav-b" id="navSec${n}"><div>${isi}</div></div></div>`;
   }).join('');
   const u = S.user;
   $('#roleChip').textContent = `${u.Nama} · ${ROLE_LABEL[u.Peran] || u.Peran}`;
@@ -1339,6 +1345,12 @@ function chrome() {
   $('#fab').hidden = !!v.noFab || isA();
   chromeLoc();
 }
+/** Buka/tutup kelompok menu kiri. Hanya satu yang terbuka agar menu tetap pendek; setelah masuk ulang semua tertutup. */
+ACT.navGrup = el => {
+  const n = Number(el.dataset.n);
+  S.ui.navBuka = S.ui.navBuka === n ? null : n;
+  $$('#nav .nav-h').forEach(h => { const b = Number(h.dataset.n) === S.ui.navBuka; h.parentElement.classList.toggle('open', b); h.setAttribute('aria-expanded', b); });
+};
 ACT.openNav = () => document.body.classList.add('nav-open');
 ACT.closeNav = () => document.body.classList.remove('nav-open');
 ACT.toggleTheme = () => {
