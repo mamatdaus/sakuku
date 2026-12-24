@@ -1,4 +1,4 @@
-/* SAKUKU v2.0.0 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
+/* SAKUKU v2.0.1 — frontend SPA (GitHub Pages). Backend: Google Apps Script REST API. */
 'use strict';
 /* ==========================================================================
  * SAKUKU v2 — Frontend SPA statis (GitHub Pages / PWA) untuk backend REST Apps Script.
@@ -897,6 +897,7 @@ function saldoMap() {
   D('Transfer_Rekening').forEach(r => { add(r.Dari_Rekening, -N(r.Nominal) - N(r.Biaya)); add(r.Ke_Rekening, N(r.Nominal)); });
   D('Piutang').forEach(r => add(r.Rekening, -N(r.Nominal)));
   D('Pembayaran_Utang').forEach(r => { if (r.Tipe === 'Piutang') add(r.Rekening, N(r.Nominal)); });
+  D('Investasi_Transaksi').forEach(r => { if (r.Jenis === 'Beli') add(r.Rekening, -N(r.Nominal)); else if (r.Jenis === 'Jual') add(r.Rekening, N(r.Nominal)); });
   return m;
 }
 function networth() {
@@ -1064,15 +1065,17 @@ function notifications() {
   if (isA()) { const j = jajanInfo(S.user.ID); if (j.alokasi && j.sisa < j.alokasi * 0.2) out.push({ icon: 'wallet', tone: 'warn', t: 'Uang jajan hampir habis', s: 'Sisa ' + rp(j.sisa), go: 'dashboard' }); }
   return out;
 }
+/** Jatuh tempo terdekat pada/sesudah ref; tanggal 29–31 digeser ke akhir bulan yang lebih pendek (sama dengan jatuhTempo_ di Jadwal.gs). */
+function jatuhTempo(base, ulang, ref) {
+  if (!base) return null;
+  const hari = N(base.slice(8, 10)), pada = ym => ym + '-' + pad(Math.min(hari, new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()));
+  if (ulang === 'Bulanan') { const d = pada(ref.slice(0, 7)); return d >= ref ? d : pada(addM(ref.slice(0, 7), 1)); }
+  if (ulang === 'Tahunan') { const d = pada(ref.slice(0, 4) + base.slice(4, 7)); return d >= ref ? d : pada((N(ref.slice(0, 4)) + 1) + base.slice(4, 7)); }
+  return base;
+}
 /** Kejadian jatuh tempo dalam N hari (pengingat, cicilan, deposito). */
 function dueItems(days, from) {
-  const td = from || today(), out = [];
-  const occ = (base, ulang, ref) => {
-    if (!base) return null;
-    if (ulang === 'Bulanan') { let d = ref.slice(0, 7) + '-' + base.slice(8, 10); if (d < ref) d = addM(ref.slice(0, 7), 1) + '-' + base.slice(8, 10); return d; }
-    if (ulang === 'Tahunan') { let d = ref.slice(0, 4) + base.slice(4, 10); if (d < ref) d = (N(ref.slice(0, 4)) + 1) + base.slice(4, 10); return d; }
-    return base;
-  };
+  const td = from || today(), out = [], occ = jatuhTempo;
   D('Pengingat').filter(p => p.Aktif !== 'Tidak').forEach(p => { const d = occ(p.Tanggal, p.Ulang, td), n = d ? dayDiff(d, td) : -1; if (n >= 0 && n <= days) out.push({ title: p.Judul, date: d, days: n, nominal: N(p.Nominal), icon: 'bell', src: 'Pengingat', ref: p }); });
   if (isS()) {
     D('Utang').filter(u => u.Status !== 'Lunas' && u.Tgl_Jatuh_Tempo).forEach(u => { const d = occ(u.Tgl_Jatuh_Tempo, 'Bulanan', td), n = dayDiff(d, td); if (n >= 0 && n <= days && !D('Pengingat').some(p => p.Jenis === 'Cicilan' && p.Judul.indexOf(u.Kreditur) >= 0)) out.push({ title: `Cicilan ${u.Jenis} ${u.Kreditur}`, date: d, days: n, nominal: N(u.Cicilan), icon: 'credit-card', src: 'Utang' }); });
@@ -1981,7 +1984,7 @@ view('rekening', {
     const trf = D('Transfer_Rekening').filter(t => ids.indexOf(t.Dari_Rekening) >= 0 || ids.indexOf(t.Ke_Rekening) >= 0);
     const total = D('Rekening').filter(r => r.Aktif !== 'Tidak').reduce((s, r) => s + (sm[r.ID] || 0), 0);
     return `${pageHead('Rekening & Dompet', 'Kelola rekening bank, dompet digital, tunai, dan deposito keluarga.', !isA() ? `<button class="btn btn-secondary" data-act="trfAdd">${ic('arrow-left-right', 'sm')}Transfer Antar Rekening</button>${isS() ? `<button class="btn btn-primary" data-act="rekAdd">${ic('plus', 'sm')}Tambah Rekening</button>` : ''}` : '')}
-      <div class="stack"><div class="row wrap"><span class="pill t-ok" style="font-size:13px;padding:6px 14px">Total saldo: ${rp(total)}</span><span class="small muted">Saldo dihitung dari saldo awal + pemasukan − pengeluaran ± transfer.</span></div>
+      <div class="stack"><div class="row wrap"><span class="pill t-ok" style="font-size:13px;padding:6px 14px">Total saldo: ${rp(total)}</span><span class="small muted">Saldo dihitung dari saldo awal + pemasukan − pengeluaran ± transfer, piutang, dan jual/beli investasi.</span></div>
       ${groups.length ? groups.map(g => { const u = userOf(g.o); return `<section><div class="row mb-16">${u ? avatar(u) : `<span class="icon-tile">${ic('users')}</span>`}<div class="col"><b>${esc(u ? `${u.Peran} — ${u.Nama}` : 'Keluarga (bersama)')}</b><span class="small muted">${g.list.length} rekening · total ${rp(g.list.filter(r => r.Aktif !== 'Tidak').reduce((s, r) => s + (sm[r.ID] || 0), 0))}</span></div></div>
         <div class="auto-grid lg">${g.list.map(r => `<div class="bank-card ${REK_G[r.Jenis] || 'g-bank'} ${r.Aktif === 'Tidak' ? 'off' : ''}" ${isS() || r.Pemilik === S.user.ID ? `data-act="rekEdit" data-id="${r.ID}" role="button" tabindex="0" style="cursor:pointer"` : ''}>
           <div class="row between" style="position:relative;z-index:1"><span class="type">${esc(r.Jenis)}</span>${ic(REK_I[r.Jenis] || 'wallet', 'lg')}</div>
@@ -2153,10 +2156,10 @@ function invDetail(inv) {
   $('[data-upd]', ov).onclick = () => { ov.close(); openForm({ title: 'Perbarui Nilai Terkini', sub: esc(inv.Nama), rec: { Nilai_Terkini: inv.Nilai_Terkini }, fields: [{ k: 'Nilai_Terkini', l: 'Nilai terkini', t: 'money', req: true }], onSubmit: v => saveRec('Investasi', { ID: inv.ID, Nilai_Terkini: v.Nilai_Terkini, Tgl_Nilai: today() }, { msg: 'Nilai investasi diperbarui' }) }); };
   $('[data-trx]', ov).onclick = () => { ov.close(); openForm({ title: 'Transaksi Investasi', sub: esc(inv.Nama), rec: { tanggal: today(), jenis: 'Beli' },
     fields: [{ k: 'jenis', l: 'Jenis', t: 'seg', req: true, opts: ['Beli', 'Jual', 'Dividen', 'Bunga'] }, { k: 'tanggal', l: 'Tanggal', t: 'date', req: true, col: 6 },
-      { k: 'jumlah', l: 'Jumlah (' + (inv.Satuan || 'unit') + ')', t: 'number', col: 6, show: v => v.jenis === 'Beli' || v.jenis === 'Jual', valid: (x, a) => a.jenis === 'Jual' && N(x) > N(inv.Jumlah) ? 'Melebihi kepemilikan.' : '' },
-      { k: 'nominal', l: 'Nominal total', t: 'money', req: true, col: 6 }, { k: 'rekening', l: 'Rekening', t: 'select', col: 6, opts: () => rekOptions() }, { k: 'keterangan', l: 'Keterangan' }],
+      { k: 'jumlah', l: 'Jumlah (' + (inv.Satuan || 'unit') + ')', t: 'number', col: 6, show: v => v.jenis === 'Beli' || v.jenis === 'Jual', valid: (x, a) => a.jenis !== 'Jual' ? '' : N(x) > N(inv.Jumlah) ? 'Melebihi kepemilikan.' : N(inv.Jumlah) > 0 && N(x) <= 0 ? 'Isi jumlah yang dijual.' : '' },
+      { k: 'nominal', l: 'Nominal total', t: 'money', req: true, col: 6 }, { k: 'rekening', l: 'Rekening', t: 'select', col: 6, opts: () => rekOptions(), help: 'Beli mengurangi saldo rekening; Jual, Dividen, dan Bunga menambahnya.', valid: (x, a) => !x && (a.jenis === 'Beli' || a.jenis === 'Jual') ? 'Pilih rekening.' : '' }, { k: 'keterangan', l: 'Keterangan' }],
     onSubmit: v => act('invTransaksi', Object.assign({ investasiId: inv.ID }, v), { msg: 'Transaksi investasi tercatat',
-      apply: () => { upsertLocal('Investasi_Transaksi', { ID: tmpId(), Investasi_ID: inv.ID, Tanggal: v.tanggal, Jenis: v.jenis, Jumlah: v.jumlah, Nominal: v.nominal, __p: 1 }); if (v.jenis === 'Beli') upsertLocal('Investasi', { ID: inv.ID, Jumlah: N(inv.Jumlah) + N(v.jumlah), Nilai_Perolehan: N(inv.Nilai_Perolehan) + N(v.nominal), Nilai_Terkini: N(inv.Nilai_Terkini) + N(v.nominal) }); },
+      apply: () => { upsertLocal('Investasi_Transaksi', { ID: tmpId(), Investasi_ID: inv.ID, Tanggal: v.tanggal, Jenis: v.jenis, Jumlah: v.jumlah, Nominal: v.nominal, Rekening: v.rekening, __p: 1 }); if (v.jenis === 'Beli') upsertLocal('Investasi', { ID: inv.ID, Jumlah: N(inv.Jumlah) + N(v.jumlah), Nilai_Perolehan: N(inv.Nilai_Perolehan) + N(v.nominal), Nilai_Terkini: N(inv.Nilai_Terkini) + N(v.nominal) }); if (v.jenis === 'Jual') { const f = N(inv.Jumlah) ? 1 - N(v.jumlah) / N(inv.Jumlah) : 0; upsertLocal('Investasi', { ID: inv.ID, Jumlah: N(inv.Jumlah) - N(v.jumlah), Nilai_Perolehan: Math.round(N(inv.Nilai_Perolehan) * f), Nilai_Terkini: Math.round(N(inv.Nilai_Terkini) * f) }); } },
       done: r => { upsertLocal('Investasi', r.investasi); rerender(); } }) }); };
 }
 
@@ -3266,7 +3269,7 @@ function hargaChips() {
   if (saham.length) q.splice(2, 0, 'Harga saham ' + saham.join(', ') + ' terkini');
   else q.splice(2, 0, 'Harga saham BBRI dan BBCA terkini');
   if (has('Emas')) q.push('Berapa estimasi nilai emas kami saat ini?');
-  if (has('Reksa Dana')) q.push('Perkembangan NAB reksa dana yang kami miliki');
+  if (has('Reksa Dana')) q.push('Perkembangan NAB reksa dana terkini');
   return q;
 }
 function hargaBody() {
@@ -3286,7 +3289,7 @@ ACT.invAi = () => {
       <div class="chat harga-chat" id="hgBox">${hargaBody()}</div>
       <div class="row wrap mt-12" id="hgChips">${hargaChips().map(q => `<button class="chip" data-hq="${esc(q)}" ${ok ? '' : 'disabled'}>${esc(q)}</button>`).join('')}</div>
       <div class="row mt-12"><input id="hgIn" class="inp" maxlength="500" placeholder="${ok ? 'mis. Harga emas Antam 10 gram hari ini?' : 'Aktifkan Asisten AI untuk bertanya'}" ${ok ? '' : 'disabled'} aria-label="Pertanyaan harga"><button class="btn btn-primary" id="hgSend" ${ok ? '' : 'disabled'} aria-label="Kirim">${ic('send', 'sm')}</button></div>
-      <p class="xs muted mt-12">${ic('shield-check', 'sm')} Yang dikirim ke penyedia AI: pertanyaan Anda serta jenis, nama instrumen, dan jumlah investasi (tanpa nama anggota, rekening, atau dokumen). Harga dapat berubah sewaktu-waktu; bukan nasihat investasi.</p>`,
+      <p class="xs muted mt-12">${ic('shield-check', 'sm')} Yang dikirim ke penyedia AI: pertanyaan Anda serta total jumlah dan nilai per jenis investasi (tanpa nama instrumen, nama anggota, rekening, atau dokumen). Harga dapat berubah sewaktu-waktu; bukan nasihat investasi.</p>`,
     foot: `${S.harga.length ? `<button class="btn btn-ghost" data-clear style="margin-right:auto">${ic('trash2', 'sm')}Bersihkan</button>` : ''}<button class="btn btn-secondary" data-close>Tutup</button>` });
   const box = $('#hgBox', ov), inp = $('#hgIn', ov);
   const paint = () => { box.innerHTML = hargaBody(); box.scrollTop = box.scrollHeight; };

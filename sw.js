@@ -1,7 +1,7 @@
 /* SAKUKU service worker (gas-pwa-github): aset statis cache-dulu, halaman jaringan-dulu,
  * permintaan ke Google Apps Script TIDAK PERNAH di-cache (data keuangan selalu dari server). */
-const VERSI = 'sakuku-2.0.0';
-const ASET = ['./', './index.html', './verifikasi.html', './css/style.css?v=2.0.0', './js/config.js?v=2.0.0', './js/app.js?v=2.0.0', './js/ai-setup.js?v=2.0.0',
+const VERSI = 'sakuku-2.0.1';
+const ASET = ['./', './index.html', './verifikasi.html', './css/style.css?v=2.0.1', './js/config.js?v=2.0.1', './js/app.js?v=2.0.1', './js/ai-setup.js?v=2.0.1',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSI).then(c => c.addAll(ASET)).catch(() => { })); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSI && x.indexOf('sakuku-') === 0).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
